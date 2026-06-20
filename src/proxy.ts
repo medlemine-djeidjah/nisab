@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 
 import { AUTH_COOKIE } from "@/lib/pb/constants";
 
-const PROTECTED = ["/dashboard", "/onboarding"];
+const PROTECTED = ["/dashboard", "/onboarding", "/transactions", "/accounts"];
 const AUTH_PAGES = ["/login", "/signup"];
 
 /** Loosely check the PocketBase auth cookie without a network call (edge-safe). */
@@ -45,5 +45,12 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/onboarding/:path*", "/login", "/signup"],
+  matcher: [
+    "/dashboard/:path*",
+    "/onboarding/:path*",
+    "/transactions/:path*",
+    "/accounts/:path*",
+    "/login",
+    "/signup",
+  ],
 };
