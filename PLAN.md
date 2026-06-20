@@ -69,11 +69,16 @@ Every collection carries a `user` **relation** field pointing at the built-in `u
 
 ## Build phases
 
-> **Status:** Phases 0–3 implemented on branch `switch-to-pocketbase-gemini`
-> (build/lint/typecheck green; pending end-to-end verification against a live
-> PocketBase + Gemini key). Known gap: CSV import (Phase 1) is still a
-> `pb_hooks` stub. Context caching for the advisor (Phase 3) is deferred — the
-> system instruction is kept stable but no explicit cache resource is created.
+> **Status:** All phases (0–4) implemented on branch
+> `switch-to-pocketbase-gemini` (build/lint/typecheck green; CSV parser +
+> projection math unit-verified). Pending end-to-end verification against a live
+> PocketBase + Gemini key. Implementation note: CSV import runs in the Next.js
+> app layer (`src/lib/finance/csv.ts` + `importTransactionsCsvAction`) rather
+> than a `pb_hooks` route, for testability and reuse of the app's category
+> enums. Advisor context caching uses Gemini's **implicit** prefix caching
+> (stable system instruction first, volatile context after) — explicit
+> `caches.create` isn't used because the stable prefix is below the minimum
+> cacheable size.
 
 ### Phase 0 — Scaffold & foundation ✅
 - `npx create-next-app` (TS + Tailwind, App Router), init shadcn/ui.
@@ -81,7 +86,7 @@ Every collection carries a `user` **relation** field pointing at the built-in `u
 - Env: `GEMINI_API_KEY`, `POCKETBASE_URL`, `POCKETBASE_ADMIN_EMAIL`, `POCKETBASE_ADMIN_PASSWORD` (server-only), `NEXT_PUBLIC_POCKETBASE_URL` (browser).
 - Auth: signup/login (email + one OAuth2 provider), onboarding form that fills `profiles` (currency, country, halalMode, riskTolerance, income, goals).
 
-### Phase 1 — Income & expense tracking (the data foundation) ✅ (CSV import pending)
+### Phase 1 — Income & expense tracking (the data foundation) ✅
 - Manual transaction CRUD; account management with running balances.
 - CSV import: a PocketBase JS hook parses uploaded CSVs → transaction rows.
 - Receipt upload to the `transactions.receipt` file field (OCR/extraction can come later; store the file + manual fields now).
@@ -99,10 +104,10 @@ Every collection carries a `user` **relation** field pointing at the built-in `u
 - `holdings` tracking so users log what they actually invested and see portfolio diversification.
 - **AI feature #3 — advisor chat** (`gemini-3-pro`, streaming): full-context conversational planner. The server assembles a context block (profile, recent cash flow, goals, current plan, holdings) as the system instruction and answers "Can I afford X?", "Where should this month's surplus go?", "Am I on track?". Persist turns to `chat_messages`; use **context caching** on the stable context prefix.
 
-### Phase 4 — Polish
-- Halal-mode toggle wired through all AI prompts (default on).
-- Persistent "educational, not licensed advice" disclaimer on every investing surface.
-- Empty states, loading/streaming UX, mobile-responsive layout.
+### Phase 4 — Polish ✅
+- Halal-mode toggle (and full profile edit) on `/settings`, wired through all AI prompts (default on).
+- Persistent "educational, not licensed advice" disclaimer in the app footer on every authenticated surface.
+- Empty states, streaming chat UX, `loading.tsx` skeletons, mobile-responsive scrollable nav.
 
 ---
 

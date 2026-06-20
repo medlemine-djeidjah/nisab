@@ -15,6 +15,7 @@ const LINKS = [
   { href: "/invest", label: "Invest" },
   { href: "/advisor", label: "Advisor" },
   { href: "/accounts", label: "Accounts" },
+  { href: "/settings", label: "Settings" },
 ];
 
 export function AppNav({ email }: { email: string }) {
@@ -22,15 +23,23 @@ export function AppNav({ email }: { email: string }) {
 
   return (
     <header className="border-b">
-      <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 p-4">
-        <nav className="flex items-center gap-1">
-          <span className="mr-3 font-semibold tracking-tight">Nisab</span>
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4">
+        <div className="flex items-center justify-between gap-4">
+          <span className="font-semibold tracking-tight">Nisab</span>
+          <form action={logoutAction} className="sm:hidden">
+            <Button type="submit" variant="outline" size="sm">
+              Log out
+            </Button>
+          </form>
+        </div>
+
+        <nav className="-mx-1 flex items-center gap-1 overflow-x-auto px-1">
           {LINKS.map((l) => (
             <Link
               key={l.href}
               href={l.href}
               className={cn(
-                "rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-accent",
+                "shrink-0 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-accent",
                 pathname.startsWith(l.href)
                   ? "bg-accent font-medium text-accent-foreground"
                   : "text-muted-foreground",
@@ -40,8 +49,9 @@ export function AppNav({ email }: { email: string }) {
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm text-muted-foreground sm:inline">
+
+        <div className="hidden items-center gap-3 sm:flex">
+          <span className="hidden text-sm text-muted-foreground md:inline">
             {email}
           </span>
           <form action={logoutAction}>

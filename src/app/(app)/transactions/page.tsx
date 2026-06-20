@@ -1,4 +1,5 @@
 import { CategorizeButton } from "@/components/transactions/categorize-button";
+import { CsvImport } from "@/components/transactions/csv-import";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +48,18 @@ export default async function TransactionsPage() {
         </CardHeader>
         <CardContent>
           <TransactionForm accounts={accounts} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Import from CSV</CardTitle>
+          <CardDescription>
+            Bulk-add transactions from a bank or spreadsheet export.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CsvImport accounts={accounts} />
         </CardContent>
       </Card>
 

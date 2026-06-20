@@ -46,7 +46,12 @@ export async function POST(request: Request) {
   const goals = goalRecs as unknown as Goal[];
   const holdings = holdingRecs as unknown as Holding[];
 
-  // Stable prefix → cache-friendly. Volatile context goes in a separate block.
+  // Context caching: Gemini 2.5/3 apply *implicit* prefix caching automatically,
+  // so we keep the prefix byte-identical across turns to earn cache hits — the
+  // stable system instruction comes first, the volatile per-user financial
+  // snapshot follows as a separate content block, then the conversation. (No
+  // explicit caches.create: our stable prefix is below the minimum cacheable
+  // size; implicit caching is the correct mechanism here.)
   const systemInstruction = buildSystemInstruction({ halalMode });
   const contextBlock = `Current user financial snapshot (use these real numbers; do not invent figures):
 - Currency: ${profile?.currency ?? "USD"}, Country: ${profile?.country ?? "?"}

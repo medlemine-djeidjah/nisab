@@ -5,11 +5,16 @@ import { redirect } from "next/navigation";
 import { ClientResponseError } from "pocketbase";
 
 import { categorizeExpenses } from "@/lib/ai/categorize";
+import { parseTransactionsCsv } from "@/lib/finance/csv";
 import { createServerClient } from "@/lib/pb/server";
 import type { Transaction } from "@/lib/data/types";
 
 export type TransactionState = { error: string } | null;
 export type CategorizeState = { ok?: number; error?: string } | null;
+export type ImportState =
+  | { imported: number; skipped: number; error?: string }
+  | { error: string }
+  | null;
 
 function requireUser(pb: Awaited<ReturnType<typeof createServerClient>>) {
   if (!pb.authStore.isValid || !pb.authStore.record) redirect("/login");
@@ -56,6 +61,64 @@ export async function createTransactionAction(
   revalidatePath("/transactions");
   revalidatePath("/dashboard");
   return null;
+}
+
+/** Import transactions from an uploaded CSV (parsed + validated in-app). */
+export async function importTransactionsCsvAction(
+  _prev: ImportState,
+  formData: FormData,
+): Promise<ImportState> {
+  const pb = await createServerClient();
+  const userId = requireUser(pb);
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "Choose a CSV file to import." };
+  }
+  if (file.size > 2_000_000) {
+    return { error: "File too large (max 2 MB)." };
+  }
+
+  const account = String(formData.get("account") ?? "") || null;
+
+  let parsed;
+  try {
+    parsed = parseTransactionsCsv(await file.text());
+  } catch {
+    return { error: "Could not read the CSV file." };
+  }
+
+  if (parsed.rows.length === 0) {
+    return {
+      error: parsed.errors[0] ?? "No valid rows found in the CSV.",
+    };
+  }
+
+  let imported = 0;
+  for (const row of parsed.rows) {
+    try {
+      await pb.collection("transactions").create({
+        user: userId,
+        account,
+        date: row.date || new Date().toISOString(),
+        amount: row.amount,
+        direction: row.direction,
+        category: row.category,
+        merchant: row.merchant,
+        note: row.note,
+        source: "csv",
+        aiCategorized: false,
+      });
+      imported += 1;
+    } catch {
+      // skip individual row failures
+    }
+  }
+
+  revalidatePath("/transactions");
+  revalidatePath("/dashboard");
+  const skipped = parsed.rows.length - imported + parsed.errors.length;
+  return { imported, skipped };
 }
 
 export async function deleteTransactionAction(formData: FormData): Promise<void> {
