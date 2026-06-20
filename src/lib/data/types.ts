@@ -34,3 +34,42 @@ export interface Transaction {
   created: string;
   updated: string;
 }
+
+export interface Budget {
+  id: string;
+  category: string;
+  monthlyLimit: number;
+  period: string;
+  created: string;
+  updated: string;
+}
+
+export interface BudgetStatus extends Budget {
+  /** This month's expense total in the budget's category. */
+  spent: number;
+  /** spent / monthlyLimit, capped at a sensible display ceiling by the UI. */
+  ratio: number;
+  over: boolean;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  targetDate: string;
+  priority: number;
+  created: string;
+  updated: string;
+}
+
+export type NotificationType = "budget_overspend" | "goal_milestone" | "info";
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType | "";
+  title: string;
+  message: string;
+  read: boolean;
+  created: string;
+}

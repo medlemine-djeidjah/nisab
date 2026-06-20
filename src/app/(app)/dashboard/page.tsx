@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CashFlowChart, CategoryChart } from "@/components/charts/overview-charts";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -8,8 +9,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { listUnreadNotifications } from "@/lib/data/notifications";
 import { getOverview } from "@/lib/data/stats";
 import { formatMoney } from "@/lib/finance/format";
+import { markNotificationReadAction } from "@/lib/notifications/actions";
 import { createServerClient } from "@/lib/pb/server";
 
 export default async function DashboardPage() {
@@ -21,7 +24,10 @@ export default async function DashboardPage() {
     .catch(() => null);
   const currency = (profile?.currency as string) || "USD";
 
-  const o = await getOverview();
+  const [o, notifications] = await Promise.all([
+    getOverview(),
+    listUnreadNotifications(),
+  ]);
   const hasData = o.totalIncome > 0 || o.totalExpense > 0;
 
   return (
@@ -30,6 +36,29 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
         <p className="text-sm text-muted-foreground">This month at a glance.</p>
       </div>
+
+      {notifications.length > 0 && (
+        <div className="space-y-2">
+          {notifications.map((n) => (
+            <Card key={n.id} className="border-amber-500/40 bg-amber-500/5">
+              <CardContent className="flex items-start justify-between gap-4 pt-6 text-sm">
+                <div>
+                  <p className="font-medium">{n.title}</p>
+                  {n.message && (
+                    <p className="text-muted-foreground">{n.message}</p>
+                  )}
+                </div>
+                <form action={markNotificationReadAction}>
+                  <input type="hidden" name="id" value={n.id} />
+                  <Button type="submit" variant="ghost" size="sm">
+                    Dismiss
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat title="Income" value={formatMoney(o.monthIncome, currency)} tone="up" />

@@ -3,7 +3,14 @@ import type { NextRequest } from "next/server";
 
 import { AUTH_COOKIE } from "@/lib/pb/constants";
 
-const PROTECTED = ["/dashboard", "/onboarding", "/transactions", "/accounts"];
+const PROTECTED = [
+  "/dashboard",
+  "/onboarding",
+  "/transactions",
+  "/budgets",
+  "/goals",
+  "/accounts",
+];
 const AUTH_PAGES = ["/login", "/signup"];
 
 /** Loosely check the PocketBase auth cookie without a network call (edge-safe). */
@@ -49,6 +56,8 @@ export const config = {
     "/dashboard/:path*",
     "/onboarding/:path*",
     "/transactions/:path*",
+    "/budgets/:path*",
+    "/goals/:path*",
     "/accounts/:path*",
     "/login",
     "/signup",
