@@ -4,16 +4,16 @@
 
 The user wants a personal finance tool whose **headline feature is responsible, real-world investing guidance** — not stock-picking or a trading terminal, but strategy and discipline: how an individual should allocate surplus income into real assets to grow wealth over time. Two supporting pillars round it out: **expense management** (keep spending in check) and **income management** (track and understand cash flow).
 
-This is a greenfield project in `/home/medlemine/Documents/Projects` (no repo yet). It will be a new sibling project alongside the user's existing apps.
+This is a greenfield project. It will be a new sibling project alongside the user's existing apps.
 
 **Decisions locked in with the user:**
 - **Markets:** Hybrid — support local real-asset strategies (real estate, SME/business, gold, livestock, savings circles/tontine-daret, fixed deposits) *and* international vehicles (index funds, ETFs, REITs, bonds) for users who can access them.
 - **Halal finance:** Built-in **by default** — the AI screens for riba-free, sharia-compliant strategies as the baseline, with a setting to switch to conventional finance.
 - **Platform:** Web app first (Next.js), with the backend designed so a mobile client can reuse it later.
 - **Data input:** Manual entry + CSV/receipt import for the MVP (no bank-sync APIs — realistic for the target region). Architect for account-sync to be added later.
-- **Backend:** Appwrite (auth, database, storage for receipts, functions).
+- **Backend:** PocketBase (auth, database, file storage for receipts, JS hooks).
 - **AI scope:** All three AI features, built in phases over the data foundation.
-- **AI model:** Claude. Default `claude-opus-4-8` for the advisor chat and investment-plan generation (reasoning quality matters most here); use `claude-haiku-4-5` for high-volume, cost-sensitive expense auto-categorization. (Project name "Nisab" is a placeholder — the user can rename.)
+- **AI model:** Google Gemini. Default `gemini-3-pro` for the advisor chat and investment-plan generation (reasoning quality matters most here); use `gemini-2.5-flash` for high-volume, cost-sensitive expense auto-categorization. (Project name "Nisab" is a placeholder — the user can rename.)
 
 > ⚠️ **Compliance guardrail (non-negotiable in the product):** every piece of AI investment output must be framed as *education, not licensed financial advice*, with a persistent disclaimer. The system prompt enforces this and the AI must never guarantee returns.
 
@@ -24,74 +24,74 @@ This is a greenfield project in `/home/medlemine/Documents/Projects` (no repo ye
 ```
 Next.js (App Router) ── UI: dashboard, advisor chat, plan generator, budgets
         │
-        ├── Server Actions / Route Handlers  (server-only Appwrite API key)
+        ├── Server Actions / Route Handlers  (server-only PocketBase admin client)
         │        │
-        │        ├── Anthropic SDK (@anthropic-ai/sdk)  ── advisor chat, plan gen, categorization
-        │        └── Appwrite Node SDK (admin)          ── privileged reads/writes
+        │        ├── @google/genai  ── advisor chat, plan gen, categorization
+        │        └── PocketBase JS SDK (admin/superuser) ── privileged reads/writes
         │
-   Appwrite (self-hostable)
-        ├── Auth (email + OAuth)
-        ├── Databases: users_profile, accounts, transactions, budgets, goals,
-        │              investment_plans, chat_messages, holdings
-        ├── Storage: receipts bucket
-        └── Functions: CSV import processor, scheduled budget-alert checker
+   PocketBase (single Go binary + SQLite, self-hostable)
+        ├── Auth (email + OAuth2)
+        ├── Collections: profiles, accounts, transactions, budgets, goals,
+        │                investment_plans, holdings, chat_messages
+        ├── File fields: receipt attachment on transactions
+        └── JS hooks (pb_hooks): CSV import processor, scheduled (cron) budget-alert checker
 ```
 
-Financial data is sensitive — all AI calls and all privileged Appwrite access happen **server-side only**. The Anthropic key and Appwrite API key never reach the browser.
+Financial data is sensitive — all AI calls and all privileged PocketBase access happen **server-side only**. The Gemini key and PocketBase admin credentials never reach the browser.
 
 ---
 
 ## Tech stack
 
 - **Frontend:** Next.js (App Router) + TypeScript + Tailwind + shadcn/ui. Charts via Recharts.
-- **Backend:** Appwrite (use the `appwrite:typescript` skill for SDK patterns; `appwrite:cli` to provision the project, databases, buckets, and functions).
-- **AI:** `@anthropic-ai/sdk` (TypeScript). See the `claude-api` skill — default `claude-opus-4-8`, `thinking: {type: "adaptive"}` for plan generation, streaming for the advisor chat, structured outputs (`output_config.format`) for the plan generator and the categorizer.
-- **Auth/session:** Appwrite sessions; Next.js middleware guards authenticated routes.
+- **Backend:** PocketBase (JS SDK `pocketbase`). Schema is version-controlled via `pb_migrations/*.js`; scheduled and event logic lives in `pb_hooks/*.pb.js`.
+- **AI:** `@google/genai` (TypeScript). Default `gemini-3-pro` with `thinkingLevel` for plan generation, `generateContentStream` for the advisor chat, structured outputs (`responseSchema` / `responseMimeType: "application/json"`) for the plan generator and the categorizer.
+- **Auth/session:** PocketBase auth tokens persisted to an httpOnly cookie; Next.js middleware guards authenticated routes.
 
-> Before implementing, pull current docs via Context7 for **Next.js** (App Router server actions, streaming) and confirm **Appwrite TypeScript SDK** specifics via the bundled `appwrite:typescript` skill — these change between versions.
+> Before implementing, pull current docs (via Context7 / web) for **Next.js** (App Router server actions, streaming), the **PocketBase** JS SDK + migrations + hooks, and the **`@google/genai`** SDK — these change between versions.
 
 ---
 
-## Data model (Appwrite collections)
+## Data model (PocketBase collections)
 
-- **users_profile** — `userId`, `currency`, `country`, `halalMode` (bool, default true), `riskTolerance` (conservative|moderate|aggressive), `monthlyIncomeEstimate`, `dependents`, `financialGoalsSummary`.
-- **accounts** — `userId`, `name`, `type` (cash|bank|mobile_money|investment), `balance`, `currency`.
-- **transactions** — `userId`, `accountId`, `date`, `amount`, `direction` (income|expense), `category`, `merchant`, `note`, `receiptFileId?`, `source` (manual|csv|receipt), `aiCategorized` (bool).
-- **budgets** — `userId`, `category`, `monthlyLimit`, `period`.
-- **goals** — `userId`, `name` (emergency fund, house, hajj, …), `targetAmount`, `currentAmount`, `targetDate`, `priority`.
-- **investment_plans** — `userId`, `createdAt`, `inputsSnapshot` (JSON), `planJson` (structured AI output), `projectionJson`, `halalMode`.
-- **holdings** — `userId`, `assetType` (real_estate|gold|etf|reit|sme|fixed_deposit|livestock|savings_circle|bond), `name`, `amountInvested`, `currentValue`, `notes`.
-- **chat_messages** — `userId`, `role`, `content`, `createdAt` (advisor conversation history).
+Every collection carries a `user` **relation** field pointing at the built-in `users` auth collection (replacing a bare `userId` string). Row-level isolation is enforced with **PocketBase API rules** — on all five actions (list/view/create/update/delete) use `@request.auth.id != "" && user = @request.auth.id`. Do not hand-roll access control.
 
-Reuse Appwrite's built-in `userId`-scoped **document permissions** for row-level isolation — do not hand-roll access control.
+- **profiles** — 1:1 with `users`: `user`, `currency`, `country`, `halalMode` (bool, default true), `riskTolerance` (conservative|moderate|aggressive), `monthlyIncomeEstimate`, `dependents`, `financialGoalsSummary`.
+- **accounts** — `user`, `name`, `type` (cash|bank|mobile_money|investment), `balance`, `currency`.
+- **transactions** — `user`, `account` (relation), `date`, `amount`, `direction` (income|expense), `category`, `merchant`, `note`, `receipt` (file field, optional), `source` (manual|csv|receipt), `aiCategorized` (bool).
+- **budgets** — `user`, `category`, `monthlyLimit`, `period`.
+- **goals** — `user`, `name` (emergency fund, house, hajj, …), `targetAmount`, `currentAmount`, `targetDate`, `priority`.
+- **investment_plans** — `user`, `inputsSnapshot` (JSON), `planJson` (structured AI output), `projectionJson`, `halalMode`. (`created` is a PocketBase autodate field.)
+- **holdings** — `user`, `assetType` (real_estate|gold|etf|reit|sme|fixed_deposit|livestock|savings_circle|bond), `name`, `amountInvested`, `currentValue`, `notes`.
+- **chat_messages** — `user`, `role`, `content`. (`created` is a PocketBase autodate field — advisor conversation history.)
 
 ---
 
 ## Build phases
 
 ### Phase 0 — Scaffold & foundation
-- `npx create-next-app` in `/home/medlemine/Documents/Projects/nisab` (TS + Tailwind), init shadcn/ui.
-- Provision Appwrite project with `appwrite:cli`: create the database, collections above (with per-user permissions), and the receipts bucket.
-- Env: `ANTHROPIC_API_KEY`, `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY` (server-only).
-- Auth: signup/login (email + one OAuth), onboarding form that fills `users_profile` (currency, country, halalMode, riskTolerance, income, goals).
+- `npx create-next-app` (TS + Tailwind, App Router), init shadcn/ui.
+- Run PocketBase locally (`./pocketbase serve`); create all collections (with per-user API rules) and the receipt file field via a version-controlled `pb_migrations/*.js` file.
+- Env: `GEMINI_API_KEY`, `POCKETBASE_URL`, `POCKETBASE_ADMIN_EMAIL`, `POCKETBASE_ADMIN_PASSWORD` (server-only), `NEXT_PUBLIC_POCKETBASE_URL` (browser).
+- Auth: signup/login (email + one OAuth2 provider), onboarding form that fills `profiles` (currency, country, halalMode, riskTolerance, income, goals).
 
 ### Phase 1 — Income & expense tracking (the data foundation)
 - Manual transaction CRUD; account management with running balances.
-- CSV import: an Appwrite Function parses uploaded CSVs → transaction rows.
-- Receipt upload to the storage bucket (OCR/extraction can come later; store the file + manual fields now).
+- CSV import: a PocketBase JS hook parses uploaded CSVs → transaction rows.
+- Receipt upload to the `transactions.receipt` file field (OCR/extraction can come later; store the file + manual fields now).
 - Dashboard: income vs. expense, cash-flow trend, category breakdown (Recharts).
-- **AI feature #1 — expense auto-categorization** (`claude-haiku-4-5`, structured output): batch-classify uncategorized transactions into a fixed category enum. Surface a "you could redirect ~X/month toward investing" nudge from computed surplus.
+- **AI feature #1 — expense auto-categorization** (`gemini-2.5-flash`, structured output): batch-classify uncategorized transactions into a fixed category enum. Surface a "you could redirect ~X/month toward investing" nudge from computed surplus.
 
 ### Phase 2 — Budgets & goals
 - Budget CRUD (50/30/20 preset + custom per-category limits); overspend indicators.
 - Goals with progress tracking, ordered by the responsible sequence: emergency fund → high-interest debt → growth investing.
-- Scheduled Appwrite Function: nightly budget/goal check → flags overspending (in-app notification record).
+- Scheduled PocketBase hook (`cronAdd`): nightly budget/goal check → flags overspending (in-app notification record).
 
 ### Phase 3 — Investing engine (the headline feature)
-- **AI feature #2 — investment-plan generator** (`claude-opus-4-8`, adaptive thinking, structured output): inputs = profile + surplus + goals + risk + halalMode → returns a structured, halal-aware plan: recommended asset allocation across the **hybrid vehicle set** (local real assets + international funds), the order-of-operations, per-vehicle rationale, and risk warnings. Persist to `investment_plans`.
+- **AI feature #2 — investment-plan generator** (`gemini-3-pro`, `thinkingLevel`, structured output): inputs = profile + surplus + goals + risk + halalMode → returns a structured, halal-aware plan: recommended asset allocation across the **hybrid vehicle set** (local real assets + international funds), the order-of-operations, per-vehicle rationale, and risk warnings. Persist to `investment_plans`.
 - Compound-growth **projection calculator** (deterministic TS, not the LLM — the LLM explains, the math is computed) with scenario sliders (monthly contribution, years, expected rate) and charted outcomes.
 - `holdings` tracking so users log what they actually invested and see portfolio diversification.
-- **AI feature #3 — advisor chat** (`claude-opus-4-8`, streaming): full-context conversational planner. The server assembles a context block (profile, recent cash flow, goals, current plan, holdings) as the system prompt and answers "Can I afford X?", "Where should this month's surplus go?", "Am I on track?". Persist turns to `chat_messages`; use prompt caching on the stable context prefix.
+- **AI feature #3 — advisor chat** (`gemini-3-pro`, streaming): full-context conversational planner. The server assembles a context block (profile, recent cash flow, goals, current plan, holdings) as the system instruction and answers "Can I afford X?", "Where should this month's surplus go?", "Am I on track?". Persist turns to `chat_messages`; use **context caching** on the stable context prefix.
 
 ### Phase 4 — Polish
 - Halal-mode toggle wired through all AI prompts (default on).
@@ -102,27 +102,27 @@ Reuse Appwrite's built-in `userId`-scoped **document permissions** for row-level
 
 ## Key implementation notes (reuse, don't reinvent)
 
-- **AI calls:** follow the `claude-api` skill exactly — TypeScript `@anthropic-ai/sdk`, `client.messages.stream()` + `.finalMessage()` for chat, `output_config.format` (or `messages.parse()` with a Zod schema) for the plan generator and categorizer, `thinking: {type: "adaptive"}` on the plan generator. Apply **prompt caching** to the advisor's stable context prefix.
-- **Appwrite:** follow the `appwrite:typescript` skill for client vs. server (admin) SDK split, queries, file uploads, and realtime; provision with `appwrite:cli`.
-- **System prompts:** one shared "responsible financial educator" system prompt with the compliance guardrail + halal-mode instruction injected from `users_profile`. Keep it stable for cache efficiency; inject volatile per-user financial context as a later message block, not in the frozen prefix.
+- **AI calls:** use the `@google/genai` SDK — `generateContentStream()` (accumulate chunks) for the advisor chat, `responseSchema` with a Zod-derived schema (`responseMimeType: "application/json"`) for the plan generator and categorizer, `thinkingLevel` on the plan generator. Apply **context caching** to the advisor's stable context prefix.
+- **PocketBase:** keep a strict client vs. server (admin/superuser) SDK split — privileged writes use the server client only. Define schema in `pb_migrations/`, scheduled/event logic in `pb_hooks/`. Use queries/filters and the file API per the current SDK docs.
+- **System prompts:** one shared "responsible financial educator" system instruction with the compliance guardrail + halal-mode instruction injected from `profiles`. Keep it stable for cache efficiency; inject volatile per-user financial context as a later message block, not in the frozen prefix.
 - **Projections are deterministic** — never let the LLM compute the numbers; it interprets and advises only.
 
 ---
 
 ## Verification
 
-1. **Auth + onboarding:** sign up → complete profile → confirm `users_profile` row with `halalMode: true` default.
+1. **Auth + onboarding:** sign up → complete profile → confirm a `profiles` record with `halalMode: true` default.
 2. **Tracking:** add income + expenses manually and via CSV import → dashboard totals and charts reconcile; run categorizer → uncategorized transactions get categories.
-3. **Budgets/goals:** set a budget under current spend → overspend flag appears; nightly function flags it.
+3. **Budgets/goals:** set a budget under current spend → overspend flag appears; nightly hook flags it.
 4. **Investing engine:** generate a plan for a sample profile → returns valid structured JSON with halal-screened hybrid allocation + disclaimer; projection chart updates live with slider changes; deterministic math verified against a hand calculation.
 5. **Advisor chat:** ask "where should my surplus go this month?" → streamed, context-aware answer citing the user's real numbers, with the education disclaimer.
-6. **Security:** confirm in browser devtools that no Anthropic/Appwrite secret is exposed and that one user cannot read another user's documents (per-user permissions).
+6. **Security:** confirm in browser devtools that no Gemini key or PocketBase admin credential is exposed and that one user cannot read another user's records (per-user API rules).
 7. Run `next build` / `next lint` clean before considering a phase done.
 
 ---
 
 ## Open follow-ups (post-MVP)
-- Receipt OCR (Claude vision) to auto-extract amount/merchant/date.
+- Receipt OCR (Gemini vision) to auto-extract amount/merchant/date.
 - Account-sync integration where regional aggregators are available.
-- Mobile client (React Native) reusing the Appwrite backend.
+- Mobile client (React Native) reusing the PocketBase backend.
 - Push notifications for budget/goal alerts.
