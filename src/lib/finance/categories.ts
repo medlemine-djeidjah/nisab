@@ -34,6 +34,20 @@ export const ACCOUNT_TYPES = [
 ] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
+/** Hybrid investment vehicle set — local real assets + international funds. */
+export const ASSET_TYPES = [
+  "real_estate",
+  "gold",
+  "etf",
+  "reit",
+  "sme",
+  "fixed_deposit",
+  "livestock",
+  "savings_circle",
+  "bond",
+] as const;
+export type AssetType = (typeof ASSET_TYPES)[number];
+
 export function categoriesFor(direction: "income" | "expense"): readonly string[] {
   return direction === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 }
@@ -41,6 +55,12 @@ export function categoriesFor(direction: "income" | "expense"): readonly string[
 const LABELS: Record<string, string> = {
   mobile_money: "Mobile money",
   investment_income: "Investment income",
+  real_estate: "Real estate",
+  fixed_deposit: "Fixed deposit",
+  savings_circle: "Savings circle",
+  etf: "ETF",
+  reit: "REIT",
+  sme: "SME / business",
 };
 
 /** Human-friendly label for an enum value (e.g. "mobile_money" -> "Mobile money"). */

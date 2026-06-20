@@ -9,6 +9,8 @@ const PROTECTED = [
   "/transactions",
   "/budgets",
   "/goals",
+  "/invest",
+  "/advisor",
   "/accounts",
 ];
 const AUTH_PAGES = ["/login", "/signup"];
@@ -58,6 +60,8 @@ export const config = {
     "/transactions/:path*",
     "/budgets/:path*",
     "/goals/:path*",
+    "/invest/:path*",
+    "/advisor/:path*",
     "/accounts/:path*",
     "/login",
     "/signup",

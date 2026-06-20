@@ -69,25 +69,31 @@ Every collection carries a `user` **relation** field pointing at the built-in `u
 
 ## Build phases
 
-### Phase 0 — Scaffold & foundation
+> **Status:** Phases 0–3 implemented on branch `switch-to-pocketbase-gemini`
+> (build/lint/typecheck green; pending end-to-end verification against a live
+> PocketBase + Gemini key). Known gap: CSV import (Phase 1) is still a
+> `pb_hooks` stub. Context caching for the advisor (Phase 3) is deferred — the
+> system instruction is kept stable but no explicit cache resource is created.
+
+### Phase 0 — Scaffold & foundation ✅
 - `npx create-next-app` (TS + Tailwind, App Router), init shadcn/ui.
 - Run PocketBase locally (`./pocketbase serve`); create all collections (with per-user API rules) and the receipt file field via a version-controlled `pb_migrations/*.js` file.
 - Env: `GEMINI_API_KEY`, `POCKETBASE_URL`, `POCKETBASE_ADMIN_EMAIL`, `POCKETBASE_ADMIN_PASSWORD` (server-only), `NEXT_PUBLIC_POCKETBASE_URL` (browser).
 - Auth: signup/login (email + one OAuth2 provider), onboarding form that fills `profiles` (currency, country, halalMode, riskTolerance, income, goals).
 
-### Phase 1 — Income & expense tracking (the data foundation)
+### Phase 1 — Income & expense tracking (the data foundation) ✅ (CSV import pending)
 - Manual transaction CRUD; account management with running balances.
 - CSV import: a PocketBase JS hook parses uploaded CSVs → transaction rows.
 - Receipt upload to the `transactions.receipt` file field (OCR/extraction can come later; store the file + manual fields now).
 - Dashboard: income vs. expense, cash-flow trend, category breakdown (Recharts).
 - **AI feature #1 — expense auto-categorization** (`gemini-2.5-flash`, structured output): batch-classify uncategorized transactions into a fixed category enum. Surface a "you could redirect ~X/month toward investing" nudge from computed surplus.
 
-### Phase 2 — Budgets & goals
+### Phase 2 — Budgets & goals ✅
 - Budget CRUD (50/30/20 preset + custom per-category limits); overspend indicators.
 - Goals with progress tracking, ordered by the responsible sequence: emergency fund → high-interest debt → growth investing.
 - Scheduled PocketBase hook (`cronAdd`): nightly budget/goal check → flags overspending (in-app notification record).
 
-### Phase 3 — Investing engine (the headline feature)
+### Phase 3 — Investing engine (the headline feature) ✅
 - **AI feature #2 — investment-plan generator** (`gemini-3-pro`, `thinkingLevel`, structured output): inputs = profile + surplus + goals + risk + halalMode → returns a structured, halal-aware plan: recommended asset allocation across the **hybrid vehicle set** (local real assets + international funds), the order-of-operations, per-vehicle rationale, and risk warnings. Persist to `investment_plans`.
 - Compound-growth **projection calculator** (deterministic TS, not the LLM — the LLM explains, the math is computed) with scenario sliders (monthly contribution, years, expected rate) and charted outcomes.
 - `holdings` tracking so users log what they actually invested and see portfolio diversification.
